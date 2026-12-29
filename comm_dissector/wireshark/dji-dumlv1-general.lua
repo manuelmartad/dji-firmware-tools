@@ -51,7 +51,7 @@ GENERAL_UART_CMD_TEXT = {
     [0x4c] = 'Get Module Sys Status', -- Get Aging Test Status
     [0x4d] = 'Set RT',
     [0x4e] = 'Get RT',
-    [0x4f] = 'Get Cfg File',
+    [0x4f] = 'Get Cfg File', -- See notes below the table; payload is a signed IMaH module header
     [0x50] = 'Set Serial Number',
     [0x51] = 'Get Serial Number',
     [0x52] = 'Set Gps Push Config',
@@ -68,6 +68,9 @@ GENERAL_UART_CMD_TEXT = {
     [0x61] = 'Set Product Newest Ver',
     [0x62] = 'Get Product Newest Ver',
     [0x81] = 'Upgrade Child Device Register', -- upgrade_add_child_dev_info
+    [0x82] = 'Unidentified (?)', -- Seen on DJI Lito 1 (WM231): 1-byte request, reply is 64 bytes with an
+                                 -- ASCII model string ("WA152") at a fixed offset. Not the same as 0x51
+                                 -- Get Serial Number. No dissector yet; name is a guess.
     [0xef] = 'Send Reserved Key',
     [0xf0] = 'Log Push',
     [0xf1] = 'Component Self Test State', -- The component is identified by sender field
@@ -86,9 +89,24 @@ GENERAL_UART_CMD_TEXT = {
     [0xff] = 'Query Device Info', -- Asks a component for identification string / Build Info(Date, Time, Type)
 }
 
+-- General - Get Cfg File - 0x4f
+-- Seen on the DJI Lito 1 (WM231): PC -> LB_DM3XX_SKY (camera/video SoC) 22-byte request, answered
+-- with a 265-byte payload. The reply is NOT config data itself but a signed firmware module header:
+-- it starts with the IM*H magic 20 bytes into the payload, and the 192 bytes that follow match
+-- ImgPkgHeader from dji_imah_fwsig.py field-for-field. Example captured live (DJI Assistant 2
+-- Consumer Drones Series v2.1.43, "check for firmware update", Dec 2026):
+--   header_version=2, size=12032, header_size=224, signature_size=384 (RSA-3072), payload_size=11424,
+--   auth_key="PRAK", name="0000", type="CNFG", version=0x01000400 (V01.00.04.00), date=0x20261019,
+--   payload_digest (SHA-256) = c5baa12f36b432c4d6325936e2a8b5b89d3e4526ce9bb8429b322be4f7561d4
+-- No dissector implemented here yet; parsing it means reusing ImgPkgHeader rather than writing new
+-- ProtoFields from scratch.
+
 -- General - Version Inquiry - 0x01
 -- When a component receives this request, it responds with a packet containing hardware and software versions.
 -- Supported in: P3X_FW_V01.11.0030_m0400, WM620_FW_01.02.0300_m0800
+-- Also seen on the DJI Lito 1 (WM231): PC -> WM330_OR_WM220 (main AC module) request with no payload,
+-- answered with hw_version string "WA152 AC Ver.A". Captured live over the aircraft's USB bulk endpoint
+-- (USBPcap) while DJI Assistant 2 (Consumer Drones Series) v2.1.43 queried the aircraft, Dec 2026.
 
 f.general_version_inquiry_rq_unknown0 = ProtoField.uint8 ("dji_dumlv1.general_version_inquiry_rq_unknown0", "RqUnknown0", base.HEX, nil, nil, "Some kind of request type/flags?")
 
